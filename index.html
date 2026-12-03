@@ -1383,7 +1383,7 @@
                             <span style="font-size:0.78rem; color:var(--text-muted);">Mon Code de parrainage :</span>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
                                 <strong id="ui-ref-code" style="font-size:1.15rem; color:var(--emerald); letter-spacing:1px;">---</strong>
-                                <button class="btn btn-emerald btn-sm" onclick="copyReferralCode()">
+                                <button class="btn btn-emerald btn-sm" onclick="copyText(document.getElementById('ui-ref-code').innerText)">
                                     <i class="fa-regular fa-copy"></i> Copier mon code
                                 </button>
                             </div>
@@ -1391,10 +1391,9 @@
                         <div style="border-top:1px solid var(--border-color); padding-top:10px;">
                             <span style="font-size:0.78rem; color:var(--text-muted);">Lien d'invitation :</span>
                             <input type="text" id="ui-ref-link" class="form-control" readonly style="font-size:0.8rem; margin:6px 0;">
-                            <div class="referral-action-grid">
-                                <button class="btn btn-outline btn-sm" onclick="copyReferralLink()"><i class="fa-regular fa-copy"></i> Copier mon lien</button>
-                                <button class="btn btn-blue btn-sm" onclick="shareInviteLink()"><i class="fa-solid fa-share-nodes"></i> Partager</button>
-                            </div>
+                            <button class="btn btn-blue btn-sm" style="width:100%;" onclick="shareInviteLink()">
+                                <i class="fa-solid fa-share-nodes"></i> Partager mon lien
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1459,7 +1458,7 @@
                         <button class="btn btn-outline" style="justify-content:flex-start;" onclick="navigateTo('active-products')">
                             <i class="fa-solid fa-box-open" style="color:var(--emerald);"></i> Mes produits actifs
                         </button>
-                        <a class="btn btn-primary" style="justify-content:flex-start; text-decoration:none;" id="app-download-link" href="https://github.com/RawbankRDC/VITAJUS/raw/refs/heads/main/index.apk" target="_blank" rel="noopener noreferrer" download>
+                        <a class="btn btn-primary" style="justify-content:flex-start; text-decoration:none;" href="https://github.com/RawbankRDC/VITAJUS/raw/refs/heads/main/index.apk" target="_blank" rel="noopener noreferrer" download>
                             <i class="fa-brands fa-android"></i> Télécharger l’application
                         </a>
                         <button class="btn btn-outline" style="justify-content:flex-start;" onclick="openModal('modal-edit-profile')">
@@ -1664,7 +1663,6 @@
             query, where, orderBy, onSnapshot, serverTimestamp, getDocs, getDoc, increment, runTransaction 
         } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
         import { getStorage, ref, uploadBytes, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js";
-        import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js";
 
         // Configuration Firebase du projet EOLIWAY
         const firebaseConfig = {
@@ -1679,8 +1677,6 @@
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
-        const functions = getFunctions(app, "us-central1");
-        const purchaseProductSecure = httpsCallable(functions, "purchaseVivaProduct");
         // Coordonnées et liens configurés par l'administrateur
         onSnapshot(doc(db, "platform_settings", "public"), snap => {
             if (!snap.exists()) return; const cfg=snap.data();
@@ -1688,7 +1684,6 @@
             document.querySelectorAll("#deposit-networks .network-option").forEach(el=>{const n=map[el.dataset.net];if(n){el.dataset.num=n;}});
             const selected=document.querySelector("#deposit-networks .network-option.selected");if(selected){const num=document.getElementById("dep-merchant-num");if(num)num.textContent=selected.dataset.num;}
             const group=document.getElementById("support-group-link");if(group&&cfg.whatsappGroupLink)group.href=cfg.whatsappGroupLink;
-            const appLink=document.getElementById("app-download-link");if(appLink&&cfg.appDownloadLink){appLink.href=cfg.appDownloadLink;appLink.setAttribute("target","_blank");appLink.setAttribute("rel","noopener noreferrer");}
             const direct=document.getElementById("support-direct-link");if(direct&&cfg.supportWhatsapp){const digits=String(cfg.supportWhatsapp).replace(/\D/g,"");direct.href="https://wa.me/"+digits;}
         });
         const storage = getStorage(app);
@@ -1739,67 +1734,9 @@
             window.vivaToastTimer = setTimeout(() => t.classList.remove("show"), 5000);
         };
 
-        async function vivaCopyText(value, label) {
-            const text = String(value || "").trim();
-            if (!text) { showToast("Aucune donnée à copier pour le moment."); return false; }
-            try {
-                if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
-                else {
-                    const field = document.createElement("textarea");
-                    field.value = text; field.setAttribute("readonly", "");
-                    field.style.position = "fixed"; field.style.opacity = "0";
-                    document.body.appendChild(field); field.select();
-                    const ok = document.execCommand("copy"); field.remove();
-                    if (!ok) throw new Error("Copie non prise en charge");
-                }
-                showToast((label || "Texte") + " copié avec succès.");
-                return true;
-            } catch (err) {
-                showToast("La copie automatique est bloquée par le navigateur. Maintenez le texte pour le copier.");
-                return false;
-            }
-        }
-        window.copyText = (text) => vivaCopyText(text, "Texte");
-        function vivaReferralCode() { return String(userData?.referralCode || "").trim(); }
-        function vivaReferralLink() {
-            const code = vivaReferralCode();
-            if (!code) return "";
-            const url = new URL(location.href);
-            url.searchParams.set("ref", code); url.hash = "";
-            return url.toString();
-        }
-        window.copyReferralCode = () => vivaCopyText(vivaReferralCode(), "Code de parrainage");
-        window.copyReferralLink = () => vivaCopyText(vivaReferralLink(), "Lien de parrainage");
-        window.closeReferralShare = () => {
-            const el = document.getElementById("viva-referral-share");
-            if (el) { el.classList.remove("open"); el.setAttribute("aria-hidden", "true"); }
-        };
-        window.shareInviteLink = () => {
-            const code = vivaReferralCode(), link = vivaReferralLink();
-            if (!code || !link) { showToast("Votre code de parrainage est en cours de préparation. Réessayez."); return; }
-            const box = document.getElementById("viva-referral-share");
-            const preview = document.getElementById("viva-share-preview");
-            if (preview) preview.textContent = link;
-            if (box) { box.classList.add("open"); box.setAttribute("aria-hidden", "false"); }
-        };
-        window.shareReferralTo = async (channel) => {
-            const link = vivaReferralLink();
-            if (!link) { showToast("Lien de parrainage indisponible."); return; }
-            const text = `🌱 Rejoignez VIVA AGRI avec mon lien personnel ! Inscrivez-vous ici : ${link}`;
-            const encodedText = encodeURIComponent(text), encodedLink = encodeURIComponent(link);
-            const urls = {
-                whatsapp: `https://wa.me/?text=${encodedText}`,
-                facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodedLink}&quote=${encodeURIComponent("Rejoignez VIVA AGRI avec mon invitation !")}`,
-                telegram: `https://t.me/share/url?url=${encodedLink}&text=${encodeURIComponent("Rejoignez VIVA AGRI avec mon invitation !")}`
-            };
-            if (channel === "native" && navigator.share) {
-                try { await navigator.share({ title: "Invitation VIVA AGRI", text, url: link }); closeReferralShare(); return; }
-                catch (err) { if (err?.name === "AbortError") return; }
-            }
-            if (channel === "native") { await vivaCopyText(link, "Lien de parrainage"); return; }
-            const win = window.open(urls[channel], "_blank", "noopener,noreferrer");
-            if (!win) { await vivaCopyText(link, "Lien de parrainage"); showToast("Lien copié : collez-le dans votre application."); }
-            closeReferralShare();
+        window.copyText = (text) => {
+            navigator.clipboard.writeText(text);
+            showToast("Copié : " + text);
         };
 
         window.toggleTheme = () => {
@@ -2145,11 +2082,6 @@
         });
 
         function updateUserUI() {
-            const refCodeEl = document.getElementById("ui-ref-code");
-            const refLinkEl = document.getElementById("ui-ref-link");
-            if (refCodeEl) refCodeEl.textContent = userData?.referralCode || "Préparation…";
-            if (refLinkEl) refLinkEl.value = userData?.referralCode ? vivaReferralLink() : "";
-
             if (typeof refreshWithdrawPinSetupState === "function") refreshWithdrawPinSetupState();
             if (!userData) return;
             const fmt = (n) => hideBalances ? "••••••" : Number(n || 0).toLocaleString("fr-FR") + " FC";
@@ -2677,11 +2609,103 @@
                     renderRecentActivities();
                     renderHistoryTab();
                 } else {
-                    // L'achat et les commissions sont exécutés côté serveur.
-                    // Le navigateur ne calcule ni ne crédite lui-même les commissions.
-                    const result = await purchaseProductSecure({ productId: p.id });
-                    const data = result.data || {};
-                    if (!data.success) throw new Error(data.message || "Achat non confirmé.");
+                    // Enregistrer ensemble le débit, le produit actif et son historique.
+                    // Ainsi, le membre ne paie pas si la création du produit échoue.
+                    const batch = writeBatch(db);
+                    const investmentRef = doc(collection(db, "investments"));
+                    const transactionRef = doc(collection(db, "transactions"));
+                    const purchaseTime = Date.now();
+                    const nextPayoutAt = purchaseTime + 24 * 60 * 60 * 1000;
+                    // Remonter la chaîne de parrainage (3 générations maximum).
+                    const commissionRates = [0.20, 0.05, 0.01];
+                    const ancestors = [];
+                    let referralCodeToFind = userData?.referredBy || "";
+                    for (let level = 0; level < 3 && referralCodeToFind; level++) {
+                        const ancestorQuery = query(collection(db, "users"), where("referralCode", "==", referralCodeToFind));
+                        const ancestorSnap = await getDocs(ancestorQuery);
+                        if (ancestorSnap.empty) break;
+                        const ancestorDoc = ancestorSnap.docs[0];
+                        if (ancestorDoc.id === currentUser.uid || ancestors.some(a => a.uid === ancestorDoc.id)) break;
+                        const ancestorData = ancestorDoc.data();
+                        ancestors.push({ uid: ancestorDoc.id, data: ancestorData, level: level + 1, amount: Math.floor(Number(p.price) * commissionRates[level]) });
+                        referralCodeToFind = ancestorData.referredBy || "";
+                    }
+                    batch.update(doc(db, "users", currentUser.uid), {
+                        availableBalance: increment(-p.price),
+                        dailyIncome: increment(p.daily),
+                        activeProductsCount: increment(1)
+                    });
+                    batch.set(investmentRef, {
+                        uid: currentUser.uid,
+                        productId: p.id,
+                        code: p.code,
+                        name: p.name,
+                        image: p.image,
+                        price: p.price,
+                        dailyIncome: p.daily,
+                        duration: p.duration,
+                        daysPaid: 0,
+                        accumulatedIncome: 0,
+                        status: "Actif",
+                        nextPayoutAt,
+                        activatedAtMs: purchaseTime,
+                        activatedAt: serverTimestamp()
+                    });
+                    batch.set(transactionRef, {
+                        uid: currentUser.uid,
+                        type: "investment",
+                        title: `Souscription ${p.code} - ${p.name}`,
+                        amount: p.price,
+                        status: "Validé",
+                        createdAt: serverTimestamp()
+                    });
+                    // Créditer les commissions uniquement sur un achat confirmé.
+                    for (const ancestor of ancestors) {
+                        if (ancestor.amount <= 0) continue;
+                        const commissionRef = doc(db, "commissions", `${investmentRef.id}_L${ancestor.level}_${ancestor.uid}`);
+                        const commissionTxRef = doc(collection(db, "transactions"));
+                        batch.update(doc(db, "users", ancestor.uid), {
+                            availableBalance: increment(ancestor.amount),
+                            totalBalance: increment(ancestor.amount),
+                            teamCommissions: increment(ancestor.amount)
+                        });
+                        batch.set(commissionRef, {
+                            uid: ancestor.uid, fromUid: currentUser.uid, investmentId: investmentRef.id,
+                            level: ancestor.level, rate: commissionRates[ancestor.level - 1],
+                            baseAmount: Number(p.price), amount: ancestor.amount, status: "Validé",
+                            createdAt: serverTimestamp()
+                        });
+                        batch.set(commissionTxRef, {
+                            uid: ancestor.uid, type: "commission", amount: ancestor.amount,
+                            title: `Commission niveau ${ancestor.level} — ${p.name}`,
+                            description: `Commission de ${Math.round(commissionRates[ancestor.level - 1] * 100)} % sur une souscription confirmée.`,
+                            fromUid: currentUser.uid, investmentId: investmentRef.id,
+                            status: "Validé", createdAt: serverTimestamp()
+                        });
+                        const commissionNotifRef = doc(collection(db, "notifications"));
+                        const buyerName = userData?.fullName || "un membre de votre équipe";
+                        batch.set(commissionNotifRef, {
+                            uid: ancestor.uid,
+                            type: "commission",
+                            title: "Vous avez gagné une commission de parrainage !",
+                            message: `Félicitations ! Vous avez gagné ${ancestor.amount.toLocaleString("fr-FR")} FC (${Math.round(commissionRates[ancestor.level - 1] * 100)} %) grâce à l’achat d’un produit par ${buyerName}. Votre revenu d’équipe a été mis à jour.`,
+                            amount: ancestor.amount,
+                            fromUid: currentUser.uid,
+                            investmentId: investmentRef.id,
+                            level: ancestor.level,
+                            read: false,
+                            createdAt: serverTimestamp()
+                        });
+                    }
+                    await batch.commit();
+                    // Affichage immédiat; l'écoute Firebase reprendra ensuite la liste officielle.
+                    activeInvestments = [{
+                        id: investmentRef.id, uid: currentUser.uid, productId: p.id,
+                        code: p.code, name: p.name, image: p.image, price: p.price,
+                        dailyIncome: p.daily, duration: p.duration, daysPaid: 0,
+                        accumulatedIncome: 0, status: "Actif", nextPayoutAt,
+                        activatedAtMs: purchaseTime, activatedAtStr: new Date(purchaseTime).toLocaleDateString("fr-FR")
+                    }, ...activeInvestments.filter(inv => inv.id !== investmentRef.id)];
                     renderActiveProducts();
                 }
 
@@ -3315,34 +3339,5 @@ Rejoignez ma communauté : ${ref}`};
     })();
     </script>
 
-
-<style id="viva-referral-share-style">
-.referral-action-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px}
-#viva-referral-share{position:fixed;inset:0;z-index:99990;background:rgba(4,20,14,.72);display:none;align-items:flex-end;justify-content:center;padding:14px}
-#viva-referral-share.open{display:flex}
-#viva-referral-share .share-sheet{width:min(100%,520px);background:var(--bg-card);color:var(--text-main);border-radius:23px 23px 18px 18px;padding:20px;border:1px solid var(--border-color);box-shadow:0 20px 70px #0005;animation:fadeSlideUp .22s ease}
-#viva-referral-share .share-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
-#viva-referral-share .share-channel{border:1px solid var(--border-color);border-radius:15px;background:var(--bg-main);color:var(--text-main);padding:13px 5px;display:grid;gap:7px;justify-items:center;font-weight:800}
-#viva-referral-share .share-channel i{font-size:1.45rem}
-#viva-referral-share .share-channel.whatsapp i{color:#16a34a}
-#viva-referral-share .share-channel.facebook i{color:#2563eb}
-#viva-referral-share .share-channel.telegram i{color:#0284c7}
-#viva-referral-share .share-channel.native i{color:var(--emerald)}
-@media(min-width:600px){#viva-referral-share{align-items:center}}
-</style>
-<div id="viva-referral-share" aria-hidden="true">
- <div class="share-sheet">
-  <div class="row"><h3 style="margin:0">Partager mon invitation</h3><button class="btn btn-outline btn-sm" onclick="closeReferralShare()" style="width:auto">Fermer ✕</button></div>
-  <p style="font-size:.83rem;color:var(--text-muted);margin-top:8px">Choisissez une application pour envoyer votre lien personnel VIVA AGRI.</p>
-  <div class="share-grid">
-   <button class="share-channel whatsapp" onclick="shareReferralTo('whatsapp')"><i class="fa-brands fa-whatsapp"></i>WhatsApp</button>
-   <button class="share-channel facebook" onclick="shareReferralTo('facebook')"><i class="fa-brands fa-facebook"></i>Facebook</button>
-   <button class="share-channel telegram" onclick="shareReferralTo('telegram')"><i class="fa-brands fa-telegram"></i>Telegram</button>
-   <button class="share-channel native" onclick="shareReferralTo('native')"><i class="fa-solid fa-share-nodes"></i>Autres apps</button>
-   <button class="share-channel" onclick="copyReferralLink()"><i class="fa-regular fa-copy"></i>Copier le lien</button>
-  </div>
-  <div style="font-size:.75rem;color:var(--text-muted);overflow-wrap:anywhere" id="viva-share-preview"></div>
- </div>
-</div>
 </body>
 </html>
